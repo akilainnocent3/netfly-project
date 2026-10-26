@@ -31,7 +31,13 @@ urlpatterns = [
     path("title-picker", cv.TitlePickerView.as_view(), name="admin-title-picker"),
     path("genres/<int:pk>/titles", cv.GenreTitlesView.as_view(), name="admin-genre-titles"),
     path("dashboard", pv.DashboardView.as_view(), name="admin-dashboard"),
+    path("dashboard/live", pv.LiveViewersView.as_view(), name="admin-live-viewers"),
     path("billing/stats", bv.BillingStatsView.as_view(), name="admin-billing-stats"),
+    path(
+        "billing/failed-payments",
+        bv.FailedPaymentsView.as_view(),
+        name="admin-failed-payments",
+    ),
     path(
         "testing/payments/<uuid:payment_id>/simulate",
         bv.SimulatePaymentView.as_view(),

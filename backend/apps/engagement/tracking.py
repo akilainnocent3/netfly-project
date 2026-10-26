@@ -106,6 +106,14 @@ class ProgressView(APIView):
                 progress.hidden = False
                 progress.save()
             saved += 1
+            mark_present(
+                request.user.pk,
+                title.pk,
+                episode.pk if episode else None,
+                position,
+                duration,
+                profile_id=who.profile_id if who else None,
+            )
             if done and not was_completed:
                 completed_now.append(title.pk)
         if completed_now:
@@ -160,8 +168,22 @@ class EventsView(APIView):
             )
         if rows:
             get_redis().rpush(EVENT_BUFFER, *rows)
-        # Presence for "active viewers now" (expires on its own).
-        cache.set(f"{PRESENCE_PREFIX}{request.user.pk}", int(time.time()), 90)
+        # Presence for "active viewers now" (expires on its own): the latest event that names a
+        # title says what they're watching; a batch without one keeps what we already knew.
+        latest = next(
+            (e for e in reversed(data.validated_data["events"]) if e.get("title_id")), None
+        )
+        who = viewer_for(request)
+        if latest and latest["kind"] != ViewEvent.Kind.COMPLETE:
+            mark_present(
+                request.user.pk,
+                latest["title_id"],
+                latest.get("episode_id"),
+                latest.get("position") or 0,
+                profile_id=who.profile_id if who else None,
+            )
+        else:
+            touch_presence(request.user.pk)
         return Response(status=202)
 
 
@@ -195,5 +217,82 @@ def flush_buffer(max_rows: int = 5000) -> int:
     return len(objs)
 
 
+PRESENCE_TTL = 90
+
+
+def mark_present(
+    user_id: int,
+    title_id: int,
+    episode_id: int | None,
+    position: float,
+    duration: float | None = None,
+    *,
+    profile_id: int | None = None,
+) -> None:
+    """Record that a viewer is watching right now, and what (read by Studio's “Watching now”)."""
+    key = f"{PRESENCE_PREFIX}{user_id}"
+    now = int(time.time())
+    previous = cache.get(key)
+    same = isinstance(previous, dict) and (previous.get("t"), previous.get("e")) == (
+        title_id,
+        episode_id,
+    )
+    entry = {
+        "t": title_id,
+        "e": episode_id,
+        "p": round(float(position), 1),
+        "d": round(float(duration), 1) if duration else (previous["d"] if same else None),
+        "pf": profile_id,
+        "since": previous["since"] if same else now,
+        "at": now,
+    }
+    cache.set(key, entry, PRESENCE_TTL)
+
+
+def touch_presence(user_id: int) -> None:
+    """Keep a viewer present without changing what they're watching."""
+    key = f"{PRESENCE_PREFIX}{user_id}"
+    previous = cache.get(key)
+    if isinstance(previous, dict):
+        cache.set(key, {**previous, "at": int(time.time())}, PRESENCE_TTL)
+    else:
+        cache.set(key, int(time.time()), PRESENCE_TTL)
+
+
+def _present_user_ids() -> list[int]:
+    ids = []
+    for raw in get_redis().scan_iter(match=f"*{PRESENCE_PREFIX}*", count=1000):
+        tail = (raw.decode() if isinstance(raw, bytes) else raw).rsplit(PRESENCE_PREFIX, 1)[-1]
+        if tail.isdigit():
+            ids.append(int(tail))
+    return ids
+
+
 def active_viewers() -> int:
-    return sum(1 for _ in get_redis().scan_iter(match=f"*{PRESENCE_PREFIX}*", count=1000))
+    return len(_present_user_ids())
+
+
+def present_viewers() -> list[dict]:
+    """Everyone watching now: {user_id, title_id, episode_id, position, duration, since, at}.
+    Title is None for a viewer seen before presence carried it (or between titles)."""
+    ids = _present_user_ids()
+    entries = cache.get_many([f"{PRESENCE_PREFIX}{i}" for i in ids])
+    out = []
+    for user_id in ids:
+        raw = entries.get(f"{PRESENCE_PREFIX}{user_id}")
+        if raw is None:
+            continue  # expired between the scan and the read
+        entry = raw if isinstance(raw, dict) else {"at": raw}
+        out.append(
+            {
+                "user_id": user_id,
+                "profile_id": entry.get("pf"),
+                "title_id": entry.get("t"),
+                "episode_id": entry.get("e"),
+                "position": entry.get("p"),
+                "duration": entry.get("d"),
+                "since": entry.get("since") or entry.get("at"),
+                "at": entry.get("at"),
+            }
+        )
+    return sorted(out, key=lambda e: -(e["at"] or 0))

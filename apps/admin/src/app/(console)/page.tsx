@@ -21,6 +21,7 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 import { BarsChart, TrendChart } from "@/components/dashboard/charts";
+import { FailedPaymentsDrawer, LiveViewersDrawer } from "@/components/dashboard/drawers";
 import { Card, PageHeader, Skeleton } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 
@@ -37,6 +38,7 @@ const ms = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${Math.rou
 
 export default function DashboardPage() {
   const [range, setRange] = useState<Range>("7d");
+  const [drawer, setDrawer] = useState<"live" | "failed" | null>(null);
   const dash = useQuery({
     queryKey: ["dashboard", range],
     queryFn: () => unwrap(api.GET("/api/v1/admin/dashboard", { params: { query: { range } } })),
@@ -94,7 +96,13 @@ export default function DashboardPage() {
       />
       <div className={cn("space-y-4 transition-opacity", dash.isPlaceholderData && "opacity-60")}>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat icon={Radio} label="Watching now" value={d ? n(d.active_viewers) : null} live />
+          <Stat
+            icon={Radio}
+            label="Watching now"
+            value={d ? n(d.active_viewers) : null}
+            live
+            onClick={() => setDrawer("live")}
+          />
           <Stat
             icon={Play}
             label="Plays today"
@@ -189,6 +197,7 @@ export default function DashboardPage() {
             value={b ? n(b.failed_payments_7d) : null}
             sub="Last 7 days"
             warn={(b?.failed_payments_7d ?? 0) > 0}
+            onClick={() => setDrawer("failed")}
           />
         </div>
 
@@ -268,6 +277,11 @@ export default function DashboardPage() {
           </ChartCard>
         </div>
       </div>
+      <LiveViewersDrawer open={drawer === "live"} onOpenChange={(o) => !o && setDrawer(null)} />
+      <FailedPaymentsDrawer
+        open={drawer === "failed"}
+        onOpenChange={(o) => !o && setDrawer(null)}
+      />
     </>
   );
 }
@@ -280,6 +294,7 @@ function Stat({
   live,
   href,
   warn,
+  onClick,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
@@ -288,9 +303,11 @@ function Stat({
   live?: boolean;
   href?: string;
   warn?: boolean;
+  /** Opens a drawer with the people behind the number. */
+  onClick?: () => void;
 }) {
   const body = (
-    <Card className={cn("h-full p-4 transition-colors", href && "hover:border-fg/20")}>
+    <Card className={cn("h-full p-4 transition-colors", (href || onClick) && "hover:border-fg/20")}>
       <div className="text-muted flex items-center gap-2 text-[12.5px]">
         <Icon className="size-3.5" />
         {label}
@@ -311,6 +328,18 @@ function Stat({
       {sub && <p className="text-subtle mt-0.5 truncate text-[12px]">{sub}</p>}
     </Card>
   );
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-haspopup="dialog"
+        className="block h-full w-full rounded-[inherit] text-left"
+      >
+        {body}
+      </button>
+    );
+  }
   return href ? <Link href={href}>{body}</Link> : body;
 }
 

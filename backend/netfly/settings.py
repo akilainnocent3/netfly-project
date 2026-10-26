@@ -157,6 +157,7 @@ SPECTACULAR_SETTINGS = {
         "TranslationStatusEnum": "apps.catalog.models.TranslationStatus",
         "UsageScopeEnum": "apps.billing.models.UsageAdjustment.Scope",
         "SubscriptionStatusEnum": "apps.billing.models.Subscription.Status",
+        "PaymentStatusEnum": "apps.billing.models.Payment.Status",
     },
     "SCHEMA_PATH_PREFIX": r"/api/(v1|public)",
 }

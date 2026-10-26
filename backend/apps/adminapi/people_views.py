@@ -17,15 +17,16 @@ from apps.accounts.models import User
 from apps.accounts.permissions import StaffPermission, SuperadminOnly
 from apps.accounts.serializers import validate_password_length, validate_username_format
 from apps.accounts.tokens import revoke_all_for_user
-from apps.catalog.models import Title
+from apps.catalog.models import Episode, Title
 from apps.core import storage
 from apps.core.models import AuditLog
 from apps.engagement.models import Rating, ViewEvent, WatchProgress
-from apps.engagement.tracking import active_viewers
+from apps.engagement.tracking import active_viewers, present_viewers
 from apps.media.models import VideoAsset
 
 from .config_views import AuditLogSerializer
 from .mixins import AdminPagination, AuditedMixin
+from .serializers import RelatedBriefSerializer
 
 R = User.Role
 RANGES = {"today": 1, "7d": 7, "30d": 30, "90d": 90}
@@ -205,6 +206,69 @@ class DashboardView(APIView):
                 ],
             }
         )
+
+
+class LiveViewerSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    username = serializers.CharField()
+    full_name = serializers.CharField()
+    profile = serializers.CharField(allow_null=True)
+    title = RelatedBriefSerializer(allow_null=True)
+    episode = serializers.CharField(allow_null=True, help_text="e.g. “S1 · E3 · Pilot”.")
+    position = serializers.FloatField(allow_null=True)
+    duration = serializers.FloatField(allow_null=True)
+    since = serializers.DateTimeField(allow_null=True)
+    last_seen = serializers.DateTimeField(allow_null=True)
+
+
+def _ts(value: int | None) -> dt.datetime | None:
+    return dt.datetime.fromtimestamp(value, tz=dt.UTC) if value else None
+
+
+class LiveViewersView(APIView):
+    """Dashboard → “Watching now”: who is watching right now, and what."""
+
+    permission_classes = [StaffPermission]
+    read_roles = (R.CONTENT_MANAGER, R.ANALYST)
+
+    @extend_schema(responses=LiveViewerSerializer(many=True), operation_id="admin_live_viewers")
+    def get(self, request):
+        from apps.accounts.models import ViewerProfile
+
+        live = present_viewers()
+        users = User.objects.in_bulk([v["user_id"] for v in live])
+        titles = Title.objects.select_related("poster").in_bulk(
+            [v["title_id"] for v in live if v["title_id"]]
+        )
+        episodes = Episode.objects.select_related("season").in_bulk(
+            [v["episode_id"] for v in live if v["episode_id"]]
+        )
+        profiles = dict(
+            ViewerProfile.objects.filter(
+                pk__in=[v["profile_id"] for v in live if v["profile_id"]]
+            ).values_list("pk", "name")
+        )
+        rows = []
+        for v in live:
+            user = users.get(v["user_id"])
+            if user is None:
+                continue
+            ep = episodes.get(v["episode_id"]) if v["episode_id"] else None
+            rows.append(
+                {
+                    "user_id": user.pk,
+                    "username": user.username,
+                    "full_name": user.full_name,
+                    "profile": profiles.get(v["profile_id"]),
+                    "title": titles.get(v["title_id"]) if v["title_id"] else None,
+                    "episode": f"S{ep.season.number} · E{ep.number} · {ep.name}" if ep else None,
+                    "position": v["position"],
+                    "duration": v["duration"],
+                    "since": _ts(v["since"]),
+                    "last_seen": _ts(v["at"]),
+                }
+            )
+        return Response(LiveViewerSerializer(rows, many=True).data)
 
 
 # -- viewers ------------------------------------------------------------------------

@@ -392,6 +392,35 @@
                 }
             }
         },
+        "/api/v1/admin/billing/failed-payments": {
+            "get": {
+                "operationId": "admin_failed_payments",
+                "description": "Dashboard → “Failed payments”: who tried to pay in the last 7 days and didn't get through\n(failed or expired pushes, newest first; the same window the tile counts).",
+                "tags": [
+                    "admin"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/FailedPayment"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/admin/billing/stats": {
             "get": {
                 "operationId": "admin_billing_stats",
@@ -871,6 +900,35 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Dashboard"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/dashboard/live": {
+            "get": {
+                "operationId": "admin_live_viewers",
+                "description": "Dashboard → “Watching now”: who is watching right now, and what.",
+                "tags": [
+                    "admin"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/LiveViewer"
+                                    }
                                 }
                             }
                         },
@@ -9232,6 +9290,88 @@
                     "session_id"
                 ]
             },
+            "FailedPayment": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "user_id": {
+                        "type": "integer"
+                    },
+                    "username": {
+                        "type": "string"
+                    },
+                    "full_name": {
+                        "type": "string"
+                    },
+                    "plan": {
+                        "type": "string"
+                    },
+                    "purpose": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PurposeEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "amount": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "currency": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "phone": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "network": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PaymentStatusEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "failure_reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "attempt": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "amount",
+                    "attempt",
+                    "created_at",
+                    "currency",
+                    "failure_reason",
+                    "full_name",
+                    "id",
+                    "network",
+                    "phone",
+                    "plan",
+                    "purpose",
+                    "status",
+                    "user_id",
+                    "username"
+                ]
+            },
             "Genre": {
                 "type": "object",
                 "properties": {
@@ -9993,6 +10133,69 @@
                     "slug",
                     "title",
                     "updated_at"
+                ]
+            },
+            "LiveViewer": {
+                "type": "object",
+                "properties": {
+                    "user_id": {
+                        "type": "integer"
+                    },
+                    "username": {
+                        "type": "string"
+                    },
+                    "full_name": {
+                        "type": "string"
+                    },
+                    "profile": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "title": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RelatedBrief"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "episode": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "e.g. “S1 · E3 · Pilot”."
+                    },
+                    "position": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "duration": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "since": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "last_seen": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "duration",
+                    "episode",
+                    "full_name",
+                    "last_seen",
+                    "position",
+                    "profile",
+                    "since",
+                    "title",
+                    "user_id",
+                    "username"
                 ]
             },
             "LoginRequest": {

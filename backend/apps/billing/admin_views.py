@@ -388,6 +388,57 @@ class BillingStatsView(APIView):
         )
 
 
+class FailedPaymentSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(source="public_id")
+    user_id = serializers.IntegerField()
+    username = serializers.CharField(source="user.username")
+    full_name = serializers.CharField(source="user.full_name")
+    plan = serializers.CharField(source="plan.name")
+
+    class Meta:
+        model = Payment
+        fields = [
+            "id",
+            "user_id",
+            "username",
+            "full_name",
+            "plan",
+            "purpose",
+            "amount",
+            "currency",
+            "phone",
+            "network",
+            "status",
+            "failure_reason",
+            "attempt",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class FailedPaymentsView(APIView):
+    """Dashboard → “Failed payments”: who tried to pay in the last 7 days and didn't get through
+    (failed or expired pushes, newest first; the same window the tile counts)."""
+
+    permission_classes = [StaffPermission]
+    read_roles = READ
+
+    @extend_schema(
+        responses=FailedPaymentSerializer(many=True), operation_id="admin_failed_payments"
+    )
+    def get(self, request):
+        since = timezone.now() - dt.timedelta(days=7)
+        qs = (
+            Payment.objects.filter(
+                status__in=[Payment.Status.FAILED, Payment.Status.EXPIRED],
+                created_at__gte=since,
+            )
+            .select_related("user", "plan")
+            .order_by("-created_at")[:200]
+        )
+        return Response(FailedPaymentSerializer(qs, many=True).data)
+
+
 class SimulatePaymentView(APIView):
     """Test mode only: settle a simulated (mock_…) payment as if Snippe's webhook arrived."""
 

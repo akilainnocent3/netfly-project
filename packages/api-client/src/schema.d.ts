@@ -108,6 +108,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/billing/failed-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Dashboard → “Failed payments”: who tried to pay in the last 7 days and didn't get through
+         *     (failed or expired pushes, newest first; the same window the tile counts).
+         */
+        get: operations["admin_failed_payments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/billing/stats": {
         parameters: {
             query?: never;
@@ -251,6 +271,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["admin_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/dashboard/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Dashboard → “Watching now”: who is watching right now, and what. */
+        get: operations["admin_live_viewers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2980,6 +3017,24 @@ export interface components {
             /** Format: date-time */
             ts?: string;
         };
+        FailedPayment: {
+            /** Format: uuid */
+            id: string;
+            user_id: number;
+            username: string;
+            full_name: string;
+            plan: string;
+            readonly purpose: components["schemas"]["PurposeEnum"];
+            readonly amount: number;
+            readonly currency: string;
+            readonly phone: string;
+            readonly network: string;
+            readonly status: components["schemas"]["PaymentStatusEnum"];
+            readonly failure_reason: string;
+            readonly attempt: number;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
         Genre: {
             readonly id: number;
             name: string;
@@ -3188,6 +3243,23 @@ export interface components {
             body_markdown?: string;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        LiveViewer: {
+            user_id: number;
+            username: string;
+            full_name: string;
+            profile: string | null;
+            title: components["schemas"]["RelatedBrief"] | null;
+            /** @description e.g. “S1 · E3 · Pilot”. */
+            episode: string | null;
+            /** Format: double */
+            position: number | null;
+            /** Format: double */
+            duration: number | null;
+            /** Format: date-time */
+            since: string | null;
+            /** Format: date-time */
+            last_seen: string | null;
         };
         LoginRequest: {
             username: string;
@@ -4815,6 +4887,25 @@ export interface operations {
             };
         };
     };
+    admin_failed_payments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailedPayment"][];
+                };
+            };
+        };
+    };
     admin_billing_stats: {
         parameters: {
             query?: never;
@@ -5104,6 +5195,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+        };
+    };
+    admin_live_viewers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveViewer"][];
                 };
             };
         };
